@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Panel Ketua Pertandingan - Digital Scoring Pencak Silat TGR</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --bg-color: #f0f4f8;
+            --text-main: #2d3436;
+            --text-sub: #636e72;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --warning: #f1c40f;
+            --dark: #2d3436;
+            
+            /* Variabel Tema Dinamis (Default Gelap) */
+            --theme-color: #2d3436;
+        }
+
+        body.theme-merah { --theme-color: var(--danger); }
+        body.theme-biru { --theme-color: var(--primary-color); }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            user-select: none;
+        }
+
+        /* OVERLAY FULLSCREEN: HANYA MUNCUL OTOMATIS DI MOBILE PORTRAIT */
+        #fs-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: rgba(45, 52, 54, 0.96);
+            color: white;
+            z-index: 10000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            backdrop-filter: blur(5px);
+        }
+        
+        .fs-content {
+            cursor: pointer;
+            padding: 30px;
+            border: 2px dashed rgba(255,255,255,0.5);
+            border-radius: 20px;
+            background: rgba(255,255,255,0.05);
+            transition: 0.3s;
+            max-width: 90vw;
+        }
+        .fs-content:active { background: rgba(255,255,255,0.1); transform: scale(0.95); }
+
+        /* PANEL UTAMA */
+        .panel { 
+            background: white; 
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: clamp(6px, 1.8vh, 14px);
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex: 0 0 auto;
+            margin-bottom: clamp(5px, 1.2vh, 12px);
+            min-height: clamp(35px, 5.5vh, 45px);
+            gap: 10px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 6px;
+        }
+
+        .header-left-badges {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .sudut-pill {
+            font-size: clamp(0.65rem, 1.6vh, 0.85rem);
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: var(--theme-color);
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .conn-pill {
+            font-size: clamp(0.6rem, 1.5vh, 0.78rem);
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .conn-pill.online { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+        .conn-pill.offline { background: #dc2626; color: #fff; animation: pulseOff 1s infinite; }
+        .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+        @keyframes pulseOff { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        #d-match-info-header {
+            font-weight: 800; 
+            color: var(--theme-color); 
+            font-size: clamp(0.85rem, 2.5vh, 1.25rem); 
+            text-transform: uppercase;
+            text-align: center;
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .btn-fs {
+            background: transparent;
+            color: var(--text-sub);
+            border: none;
+            width: clamp(32px, 5vh, 42px);
+            height: clamp(32px, 5vh, 42px);
+            cursor: pointer;
+            font-size: clamp(1.1rem, 2.6vh, 1.4rem);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: 0.2s;
+        }
+        .btn-fs:hover { color: var(--theme-color); }
+
+        /* KONTEN UTAMA */
+        .panel-content {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: 1fr 1.85fr;
+            gap: clamp(10px, 1.8vw, 18px);
+        }
+
+        .left-col { 
+            display: flex; 
+            flex-direction: column; 
+            gap: clamp(5px, 1.2vh, 10px); 
+            justify-content: space-between;
+            min-width: 0;
+        }
+        .right-col { 
+            display: flex; 
+            flex-direction: column; 
+            gap: clamp(5px, 1.2vh, 10px);
+            justify-content: space-between;
+            min-width: 0;
+        }
+
+        /* TIMER */
+        .timer-wrapper { text-align: center; flex: 0 0 auto; }
+        .timer-display { 
+            font-size: clamp(2.2rem, 7.2vh, 3.8rem); 
+            font-weight: 800; 
+            color: var(--text-main); 
+            background: white; 
+            border-radius: 8px; 
+            padding: clamp(2px, 0.8vh, 8px); 
+            border: 2px solid #cbd5e1;
+            font-family: 'Courier New', Courier, monospace;
+            font-variant-numeric: tabular-nums;
+            display: block;
+            width: 100%;
+            line-height: 1.05;
+        }
+
+        /* PROFIL PESERTA */
+        .dewan-profile-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f1f7ff;
+            padding: clamp(6px, 1.3vh, 12px);
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            flex: 0 0 auto;
+            gap: 10px;
+        }
+        .dewan-info-side { text-align: left; min-width: 0; flex: 1; }
+        .info-item label { display: block; font-size: clamp(0.55rem, 1.6vh, 0.72rem); color: var(--text-sub); font-weight: 700; text-transform: uppercase; margin: 0; }
+        .info-item p { 
+            font-size: clamp(0.85rem, 2.3vh, 1.15rem); 
+            font-weight: 700; 
+            color: var(--text-main); 
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #d-name {
+            white-space: normal;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            line-height: 1.15;
+        }
+        
+        .dewan-avatar-side {
+            width: clamp(48px, 10.5vh, 76px);
+            height: clamp(48px, 10.5vh, 76px);
+            border-radius: 8px;
+            border: 2px solid var(--theme-color);
+            overflow: hidden;
+            background: #fff;
+            flex-shrink: 0;
+        }
+        .dewan-avatar-side img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+        /* NILAI AKHIR UTAMA */
+        .main-score-box { 
+            background: #f8fafc; 
+            border-radius: 8px; 
+            padding: clamp(5px, 1.2vh, 10px); 
+            text-align: center; 
+            border: 3px solid var(--theme-color); 
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .main-score-box label { font-weight: 700; color: var(--text-sub); font-size: clamp(0.68rem, 1.8vh, 0.85rem); display: block; }
+        .score-value { font-size: clamp(3rem, 10.5vh, 5rem); font-weight: 800; color: var(--theme-color); line-height: 1; font-variant-numeric: tabular-nums; margin-top: 4px; }
+
+        /* RINGKASAN KOMPARASI PARTAI (BIRU VS MERAH) */
+        .comp-mini-bar {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 0.6vh 10px;
+            font-size: clamp(0.65rem, 1.7vh, 0.82rem);
+            font-weight: 700;
+            flex: 0 0 auto;
+        }
+        .comp-mini-biru { color: #0056d2; }
+        .comp-mini-merah { color: #c0392b; }
+
+        /* STATS (St.Dev, Median, Penalti) */
+        .stats-info { 
+            display: grid; 
+            grid-template-columns: 1.25fr 1fr 0.9fr 0.9fr; 
+            gap: 4px; 
+            background: #f8fafc; 
+            padding: clamp(5px, 1.2vh, 9px); 
+            border-radius: 8px; 
+            text-align: center;
+            border: 1px solid #cbd5e1;
+            flex: 0 0 auto;
+        }
+        .stats-info .info-item p {
+            font-size: clamp(0.75rem, 2.1vh, 1.05rem);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* TABEL CONTAINER */
+        .table-container {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #cbd5e1;
+        }
+        .dewan-table {
+            width: 100%;
+            height: 100%;
+            border-collapse: collapse;
+            font-size: clamp(0.6rem, 1.9vh, 0.92rem);
+            text-align: center;
+            table-layout: fixed;
+        }
+        .dewan-table th, .dewan-table td { 
+            padding: clamp(2px, 0.6vh, 6px) 2px; 
+            border: 1px solid #cbd5e1; 
+            vertical-align: middle;
+            font-variant-numeric: tabular-nums;
+        }
+        .dewan-table th { color: white; text-transform: uppercase; font-weight: 700; }
+        
+        .dewan-table .bg-dark { 
+            background-color: var(--theme-color) !important; 
+            color: white; 
+            font-weight: 700; 
+        }
+        
+        .score-juri-val {
+            font-weight: 800; 
+            color: var(--theme-color) !important;
+        }
+
+        .status-clickable {
+            cursor: pointer;
+            text-decoration: underline dotted;
+        }
+
+        td.flash-update {
+            animation: flashYellow 0.6s ease-out;
+        }
+
+        @keyframes flashYellow {
+            0% { background-color: var(--warning); color: #000 !important; font-weight: 900 !important; }
+            40% { background-color: var(--warning); color: #000 !important; font-weight: 900 !important; }
+            100% { background-color: transparent; }
+        }
+
+        /* RESPONSIVE FALLBACK UNTUK MOBILE PORTRAIT */
+        @media (max-width: 768px) and (orientation: portrait) {
+            .panel-content { grid-template-columns: 1fr; overflow-y: auto; }
+            body { overflow-y: auto; display: block; }
+            .panel { height: auto; min-height: 100vh; }
+            .table-container { min-height: 220px; }
+            #fs-overlay { display: flex; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- OVERLAY KHUSUS MOBILE PORTRAIT -->
+    <div id="fs-overlay">
+        <div class="fs-content" onclick="enterFullscreen()">
+            <i class="fas fa-mobile-alt" style="transform: rotate(-90deg); font-size: 4rem; margin-bottom: 20px; display: block;"></i>
+            <h2>TAP UNTUK FULLSCREEN</h2>
+            <p style="font-size: 0.85rem; margin-top: 10px; opacity: 0.85;">Gunakan orientasi Landscape untuk tampilan terbaik tanpa scroll.</p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div class="header-left-badges">
+                <span class="sudut-pill" id="d-sudut-badge">NETRAL</span>
+                <span class="conn-pill offline" id="kp-conn-pill">
+                    <span class="conn-dot"></span>
+                    <span id="kp-conn-text">OFFLINE</span>
+                </span>
+            </div>
+            <div id="d-match-info-header">MENUNGGU DATA DARI OPERATOR...</div>
+            <button onclick="toggleFullscreen()" class="btn-fs" title="Fullscreen">
+                <i class="fas fa-expand"></i>
+            </button>
+        </div>
+
+        <div class="panel-content">
+            <!-- KOLOM KIRI -->
+            <div class="left-col">
+                <div class="timer-wrapper">
+                    <div class="timer-display" id="d-timer">00:00.00</div>
+                </div>
+
+                <div class="dewan-profile-wrapper">
+                    <div class="dewan-info-side">
+                        <div class="info-item"><label>Nama Peserta</label><p id="d-name">-</p></div>
+                        <div class="info-item" style="margin-top: 4px;"><label>Kontingen</label><p id="d-cont">-</p></div>
+                    </div>
+                    <div class="dewan-avatar-side">
+                        <img id="d-avatar" src="https://iili.io/CShnhS2.png" alt="Avatar" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23cbd5e1%22/></svg>'">
+                    </div>
+                </div>
+
+                <div class="main-score-box">
+                    <label>NILAI AKHIR PESERTA</label>
+                    <div class="score-value" id="d-final-score">0.000</div>
+                </div>
+
+                <!-- Ringkasan Skor Partai Biru vs Merah -->
+                <div class="comp-mini-bar" id="d-comp-mini">
+                    <span class="comp-mini-biru" id="mini-biru-txt">BIRU: -</span>
+                    <span style="color:#94a3b8;">|</span>
+                    <span class="comp-mini-merah" id="mini-merah-txt">MERAH: -</span>
+                </div>
+
+                <div class="stats-info">
+                    <div class="info-item"><label>St.Deviasi</label><p id="d-stdev">0.000000</p></div>
+                    <div class="info-item"><label>Median</label><p id="d-median">0.000</p></div>
+                    <div class="info-item"><label>Pen. Juri</label><p id="d-total-pen-juri">0.00</p></div>
+                    <div class="info-item"><label>Pen. Dewan</label><p id="d-pen-dewan" style="color:var(--danger);">0.00</p></div>
+                </div>
+            </div>
+
+            <!-- KOLOM KANAN (Tabel Nilai Juri 1-5 & 6-10) -->
+            <div class="right-col">
+                <div class="table-container" id="table-top-wrap"></div>
+                <div class="table-container" id="table-bottom-wrap"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // MULTI-ARENA & KONFIGURASI FIREBASE
+        // ==========================================
+        const DEFAULT_AVATAR = "https://iili.io/CShnhS2.png";
+        const URL_PARAMS = new URLSearchParams(window.location.search);
+        const ARENA_PARAM = (URL_PARAMS.get('arena') || URL_PARAMS.get('gelanggang') || '').trim();
+
+        function refPath(subPath) {
+            return ARENA_PARAM ? `${ARENA_PARAM}/${subPath}` : subPath;
+        }
+
+        // Bangun Tabel Juri 1-5 dan 6-10 secara dinamis
+        function buildJudgeTableHTML(startNum, endNum) {
+            let headerCols = '<th class="bg-dark" style="width: 24%;">NO JURI</th>';
+            let nilaiCols = '<td class="bg-dark label-nilai">NILAI</td>';
+            let kekayaanCols = '<td class="bg-dark">KEKAYAAN GERAK</td>';
+            let kebenaranCols = '<td class="bg-dark">KEBENARAN</td>';
+            let staminaCols = '<td class="bg-dark label-stamina">STAMINA/T.</td>';
+            let jurusCols = '<td class="bg-dark">JURUS KE</td>';
+            let totalCols = '<td class="bg-dark label-total">SKOR TOTAL</td>';
+            let statusCols = '<td class="bg-dark">STATUS</td>';
+
+            for (let i = startNum; i <= endNum; i++) {
+                headerCols += `<th class="bg-dark">JURI ${i}</th>`;
+                nilaiCols += `<td id="d-nilai-${i}">9.90</td>`;
+                kekayaanCols += `<td id="d-kekayaan-${i}">0.00</td>`;
+                kebenaranCols += `<td id="d-kebenaran-${i}">0.00</td>`;
+                staminaCols += `<td id="d-power-${i}">0.00</td>`;
+                jurusCols += `<td id="d-jurus-${i}">1</td>`;
+                totalCols += `<td id="d-score-juri-${i}" class="score-juri-val">9.90</td>`;
+                statusCols += `<td id="d-status-${i}" onclick="forceOfflineJuri(${i})">Offline</td>`;
+            }
+
+            return `
+            <table class="dewan-table">
+                <thead><tr>${headerCols}</tr></thead>
+                <tbody>
+                    <tr>${nilaiCols}</tr>
+                    <tr class="row-ganda" style="display:none;">${kekayaanCols}</tr>
+                    <tr class="row-ganda" style="display:none;">${kebenaranCols}</tr>
+                    <tr>${staminaCols}</tr>
+                    <tr class="row-tunggal">${jurusCols}</tr>
+                    <tr>${totalCols}</tr>
+                    <tr>${statusCols}</tr>
+                </tbody>
+            </table>`;
+        }
+
+        document.getElementById('table-top-wrap').innerHTML = buildJudgeTableHTML(1, 5);
+        document.getElementById('table-bottom-wrap').innerHTML = buildJudgeTableHTML(6, 10);
+
+        const firebaseConfig = {
+  apiKey: "AIzaSyAlNTYobFmR83Tx2HGtdklfZgGsaah47dg",
+  authDomain: "yudik-tgr-b.firebaseapp.com",
+  databaseURL: "https://yudik-tgr-b-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "yudik-tgr-b",
+  storageBucket: "yudik-tgr-b.firebasestorage.app",
+  messagingSenderId: "265239276990",
+  appId: "1:265239276990:web:46bb94264fccddb5111def"
+};
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // State Global
+        let juriStatusData = {};
+        let prevScores = {};
+        let isGandaSolo = false;
+        let lastScores = null;
+        let activeMatchInfo = {};
+        let currentMatchData = null;
+        let currentPartaiKey = null;
+        let currentMatchRef = null;
+
+        // Timer state
+        let timerAnimFrame = null;
+        let timerIsRunning = false;
+        let baseElapsedTime = 0;
+        let perfStartTime = 0;
+        let lastTimerText = '';
+
+        function enterFullscreen() {
+            const overlay = document.getElementById('fs-overlay');
+            if (overlay) overlay.style.display = 'none';
+            const elem = document.documentElement;
+            const lock = () => {
+                if (screen.orientation && screen.orientation.lock) {
+                    screen.orientation.lock('landscape').catch(() => {});
+                }
+            };
+            if (elem.requestFullscreen) elem.requestFullscreen().then(lock).catch(() => {});
+            else if (elem.webkitRequestFullscreen) { elem.webkitRequestFullscreen(); lock(); }
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) enterFullscreen();
+            else if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        }
+
+        function triggerFlash(id) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.remove('flash-update');
+                void el.offsetWidth;
+                el.classList.add('flash-update');
+            }
+        }
+
+        // Darurat: Ketua Pertandingan dapat memaksa offline tablet juri yang hang
+        function forceOfflineJuri(id) {
+            if (juriStatusData['juri' + id] !== true) return;
+            if (confirm(`JURI ${id} saat ini berstatus ONLINE.\n\nApakah Anda yakin ingin memaksa JURI ${id} menjadi OFFLINE (misalnya karena tablet hang agar bisa login di perangkat cadangan)?`)) {
+                db.ref(refPath('juriStatus/juri' + id)).set(false);
+            }
+        }
+
+        // 1. Monitor Koneksi Firebase
+        db.ref('.info/connected').on('value', (snap) => {
+            const online = snap.val() === true;
+            const pill = document.getElementById('kp-conn-pill');
+            const text = document.getElementById('kp-conn-text');
+            pill.className = 'conn-pill ' + (online ? 'online' : 'offline');
+            text.innerText = online ? 'ONLINE' : 'OFFLINE';
+        });
+
+        // 2. Monitor Status Juri 1-10
+        db.ref(refPath('juriStatus')).on('value', (snapshot) => {
+            juriStatusData = snapshot.val() || {};
+            for (let i = 1; i <= 10; i++) {
+                const el = document.getElementById('d-status-' + i);
+                if (el) {
+                    const isOnline = juriStatusData['juri' + i] === true;
+                    el.innerText = isOnline ? "Online" : "Offline";
+                    el.style.color = isOnline ? "var(--success)" : "var(--danger)";
+                    el.style.fontWeight = "700";
+                    el.classList.toggle('status-clickable', isOnline);
+                    el.title = isOnline ? "Klik untuk Force Offline jika tablet juri hang" : "";
+                }
+            }
+            calculateGlobalScores(lastScores);
+        });
+
+        // 3. Monitor Data Pertandingan Aktif + Detail Match (untuk Babak & Ringkasan Biru/Merah)
+        db.ref(refPath('activeMatch')).on('value', (snapshot) => {
+            const val = snapshot.val();
+            if (val) {
+                activeMatchInfo = val;
+
+                const newPartaiKey = val.partai !== undefined && val.partai !== null ? String(val.partai) : '';
+                if (newPartaiKey && newPartaiKey !== currentPartaiKey) {
+                    if (currentMatchRef) currentMatchRef.off();
+                    currentPartaiKey = newPartaiKey;
+                    currentMatchData = null;
+                    currentMatchRef = db.ref(refPath(`matches/${currentPartaiKey}`));
+                    currentMatchRef.on('value', (mSnap) => {
+                        currentMatchData = mSnap.val();
+                        updateMatchHeaderAndMiniComp();
+                    });
+                }
+
+                const ketUpper = (val.kategori || '').toUpperCase();
+                document.getElementById('d-name').innerText = val.name || '-';
+                document.getElementById('d-cont').innerText = val.cont || '-';
+                document.getElementById('d-avatar').src = val.img || DEFAULT_AVATAR;
+
+                // Deteksi Mode Ganda / Solo Kreatif / Tunggal Bebas
+                isGandaSolo = ketUpper.includes('GANDA') || ketUpper.includes('SOLO') || ketUpper.includes('TUNGGAL BEBAS');
+
+                document.querySelectorAll('.row-ganda').forEach(el => {
+                    el.style.display = isGandaSolo ? 'table-row' : 'none';
+                });
+                document.querySelectorAll('.row-tunggal').forEach(el => {
+                    el.style.display = isGandaSolo ? 'none' : 'table-row';
+                });
+                document.querySelectorAll('.label-nilai').forEach(el => {
+                    el.innerText = isGandaSolo ? 'NILAI (9.10)' : 'NILAI';
+                });
+                document.querySelectorAll('.label-stamina').forEach(el => {
+                    el.innerText = isGandaSolo ? 'STAMINA' : 'STAMINA/T.';
+                });
+                document.querySelectorAll('.label-total').forEach(el => {
+                    el.innerText = isGandaSolo ? 'TOTAL' : 'SKOR TOTAL';
+                });
+
+                const sudutBadge = document.getElementById('d-sudut-badge');
+                if (val.side === 'merah') {
+                    document.body.classList.add('theme-merah');
+                    document.body.classList.remove('theme-biru');
+                    sudutBadge.innerText = 'SUDUT MERAH';
+                } else if (val.side === 'biru') {
+                    document.body.classList.add('theme-biru');
+                    document.body.classList.remove('theme-merah');
+                    sudutBadge.innerText = 'SUDUT BIRU';
+                } else {
+                    document.body.classList.remove('theme-merah', 'theme-biru');
+                    sudutBadge.innerText = 'NETRAL';
+                }
+
+                updateMatchHeaderAndMiniComp();
+                calculateGlobalScores(lastScores);
+            }
+        });
+
+        function updateMatchHeaderAndMiniComp() {
+            const ketUpper = (activeMatchInfo.kategori || (currentMatchData && currentMatchData.kategori) || '').toUpperCase();
+            const babak = ((currentMatchData && currentMatchData.babak) || activeMatchInfo.babak || 'PENYISIHAN').toUpperCase();
+            const arenaPrefix = ARENA_PARAM ? `[${ARENA_PARAM.replace(/_/g, ' ').toUpperCase()}] ` : '';
+            document.getElementById('d-match-info-header').innerText =
+                `${arenaPrefix}PARTAI ${activeMatchInfo.partai || '-'} • ${ketUpper || '-'} • ${babak}`;
+
+            const miniBar = document.getElementById('d-comp-mini');
+            if (currentMatchData && (currentMatchData.blueScore !== undefined || currentMatchData.redScore !== undefined || currentMatchData.blueStatus === 'dq' || currentMatchData.redStatus === 'dq')) {
+                miniBar.style.display = 'flex';
+                const bText = currentMatchData.blueStatus === 'dq'
+                    ? 'DQ'
+                    : (currentMatchData.blueScore !== undefined ? parseFloat(currentMatchData.blueScore).toFixed(3) : '-');
+                const mText = currentMatchData.redStatus === 'dq'
+                    ? 'DQ'
+                    : (currentMatchData.redScore !== undefined ? parseFloat(currentMatchData.redScore).toFixed(3) : '-');
+                document.getElementById('mini-biru-txt').innerText = `BIRU: ${bText}`;
+                document.getElementById('mini-merah-txt').innerText = `MERAH: ${mText}`;
+            } else {
+                miniBar.style.display = 'none';
+            }
+        }
+
+        // 4. Monitor Timer (requestAnimationFrame)
+        db.ref(refPath('timer')).on('value', (snapshot) => {
+            const val = snapshot.val();
+            if (!val) return;
+            baseElapsedTime = Number(val.elapsedTime) || 0;
+            timerIsRunning = Boolean(val.isRunning);
+
+            if (timerIsRunning) {
+                perfStartTime = performance.now() - baseElapsedTime;
+                if (!timerAnimFrame) {
+                    timerAnimFrame = requestAnimationFrame(tickTimer);
+                }
+            } else {
+                if (timerAnimFrame) {
+                    cancelAnimationFrame(timerAnimFrame);
+                    timerAnimFrame = null;
+                }
+                updateTimerDisplay(baseElapsedTime);
+            }
+        });
+
+        function tickTimer() {
+            if (!timerIsRunning) {
+                timerAnimFrame = null;
+                return;
+            }
+            const nowElapsed = Math.max(0, performance.now() - perfStartTime);
+            updateTimerDisplay(nowElapsed);
+            timerAnimFrame = requestAnimationFrame(tickTimer);
+        }
+
+        function updateTimerDisplay(timeMs) {
+            const safeMs = Math.max(0, Math.floor(timeMs));
+            const mins = Math.floor(safeMs / 60000);
+            const secs = Math.floor((safeMs % 60000) / 1000);
+            const ms = Math.floor((safeMs % 1000) / 10);
+            const formatted = (mins < 10 ? "0" + mins : mins) + ":" + (secs < 10 ? "0" + secs : secs) + "." + (ms < 10 ? "0" + ms : ms);
+
+            if (formatted !== lastTimerText) {
+                lastTimerText = formatted;
+                document.getElementById('d-timer').innerText = formatted;
+            }
+        }
+
+        // 5. Monitor Nilai Juri & Penalti Dewan
+        db.ref(refPath('scores')).on('value', (snapshot) => {
+            lastScores = snapshot.val();
+            calculateGlobalScores(lastScores);
+        });
+
+        function computeMedian(values) {
+            const n = values.length;
+            if (n === 0) return 0;
+            const sorted = [...values].sort((a, b) => a - b);
+            const mid = Math.floor(n / 2);
+            if (n % 2 === 0) {
+                return (sorted[mid - 1] + sorted[mid]) / 2;
+            }
+            return sorted[mid];
+        }
+
+        function computeStdDev(values) {
+            const n = values.length;
+            if (n === 0) return 0;
+            const mean = values.reduce((a, b) => a + b, 0) / n;
+            const variance = values.reduce((acc, x) => acc + Math.pow(x - mean, 2), 0) / n;
+            return Math.sqrt(variance);
+        }
+
+        // FUNGSI PERHITUNGAN RESMI (100% SINKRON DENGAN SCOREBOARD)
+        function calculateGlobalScores(scores) {
+            const safeScores = scores || {};
+            const baseNilai = isGandaSolo ? 9.10 : 9.90;
+
+            let totalJuriPen = 0;
+            const activeJuriScores = [];
+
+            for (let i = 1; i <= 10; i++) {
+                const s = safeScores['juri' + i] || {};
+                const penaltyVal = typeof s.penalty === 'number' ? s.penalty : (parseFloat(s.penalty) || 0);
+                const kekayaanVal = typeof s.kekayaan === 'number' ? s.kekayaan : (parseFloat(s.kekayaan) || 0);
+                const kebenaranVal = typeof s.kebenaran === 'number' ? s.kebenaran : (parseFloat(s.kebenaran) || 0);
+                const staminaVal = typeof s.stamina === 'number' ? s.stamina : (parseFloat(s.stamina) || 0);
+                const jurusVal = parseInt(s.jurus, 10) || 1;
+                const scoreVal = (s.score !== undefined && s.score !== null)
+                    ? (typeof s.score === 'number' ? s.score : parseFloat(s.score) || baseNilai)
+                    : baseNilai;
+
+                const currentNilai = (baseNilai - penaltyVal).toFixed(2);
+                const currentKekayaan = kekayaanVal.toFixed(2);
+                const currentKebenaran = kebenaranVal.toFixed(2);
+                const currentStamina = staminaVal.toFixed(2);
+                const currentJurus = String(jurusVal);
+                const currentScore = scoreVal.toFixed(2);
+
+                const prev = prevScores[i];
+                if (prev) {
+                    if (prev.nilai !== currentNilai) triggerFlash('d-nilai-' + i);
+                    if (prev.kekayaan !== currentKekayaan) triggerFlash('d-kekayaan-' + i);
+                    if (prev.kebenaran !== currentKebenaran) triggerFlash('d-kebenaran-' + i);
+                    if (prev.stamina !== currentStamina) triggerFlash('d-power-' + i);
+                    if (prev.jurus !== currentJurus) triggerFlash('d-jurus-' + i);
+                    if (prev.score !== currentScore) triggerFlash('d-score-juri-' + i);
+                }
+
+                prevScores[i] = {
+                    nilai: currentNilai,
+                    kekayaan: currentKekayaan,
+                    kebenaran: currentKebenaran,
+                    stamina: currentStamina,
+                    jurus: currentJurus,
+                    score: currentScore
+                };
+
+                const setCell = (id, txt) => {
+                    const el = document.getElementById(id);
+                    if (el) el.innerText = txt;
+                };
+
+                setCell('d-nilai-' + i, currentNilai);
+                setCell('d-kekayaan-' + i, currentKekayaan);
+                setCell('d-kebenaran-' + i, currentKebenaran);
+                setCell('d-power-' + i, currentStamina);
+                setCell('d-jurus-' + i, currentJurus);
+                setCell('d-score-juri-' + i, currentScore);
+
+                // Hanya hitung nilai, penalti, median, dan StDev dari juri yang ONLINE
+                if (juriStatusData['juri' + i] === true) {
+                    activeJuriScores.push(scoreVal);
+                    totalJuriPen += penaltyVal;
+                }
+            }
+
+            const globalMedian = computeMedian(activeJuriScores);
+            const globalStDev = computeStdDev(activeJuriScores);
+
+            document.getElementById('d-median').innerText = globalMedian.toFixed(3);
+            document.getElementById('d-stdev').innerText = globalStDev.toFixed(6);
+            document.getElementById('d-total-pen-juri').innerText = totalJuriPen.toFixed(2);
+
+            const penaltyDewan = parseFloat(safeScores.dewanPenalty) || 0;
+            document.getElementById('d-pen-dewan').innerText = penaltyDewan.toFixed(2);
+
+            const finalScoreValue = activeJuriScores.length > 0 ? (globalMedian - penaltyDewan) : 0;
+            document.getElementById('d-final-score').innerText = finalScoreValue.toFixed(3);
+        }
+    </script>
+</body>
+</html>
